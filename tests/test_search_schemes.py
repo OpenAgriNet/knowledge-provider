@@ -179,3 +179,25 @@ def test_no_preferred_area_keeps_order_unchanged():
 
     hits = [{"chunk_id": "a", "_scheme_score": 1.0}, {"chunk_id": "b", "_scheme_score": 0.5}]
     assert boost_preferred_area(hits, None) == hits
+
+
+def test_preferred_area_also_ranks_document_hits_that_only_have_a_retrieval_score():
+    from pipeline.search.scheme_query import boost_preferred_area
+
+    national = {"chunk_id": "n", "_score": 0.9}
+    karnataka = {"chunk_id": "k", "_score": 0.7, "coverage_area_keys": ["lgd:29"]}
+    ranked = boost_preferred_area([national, karnataka], "lgd:29")
+    assert [hit["chunk_id"] for hit in ranked] == ["k", "n"] and ranked[0]["area_match"] is True
+
+
+def test_preferred_area_is_accepted_for_documents_but_not_advisories():
+    import pytest
+    from pydantic import ValidationError
+
+    from pipeline.search.models import SearchRequest
+
+    area = {"codeScheme": "lgd", "areaCode": "29"}
+    SearchRequest.model_validate({"query": "q", "preferred_area": area})
+    SearchRequest.model_validate({"query": "q", "document_kind": "document", "preferred_area": area})
+    with pytest.raises(ValidationError):
+        SearchRequest.model_validate({"query": "q", "document_kind": "advisory", "preferred_area": area})

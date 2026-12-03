@@ -79,8 +79,8 @@ class SearchRequest(BaseModel):
     def identity_scope(self):
         if self.advisory is not None and self.document_kind != "advisory":
             raise ValueError("advisory context requires document_kind=advisory")
-        if self.preferred_area is not None and self.document_kind != "scheme":
-            raise ValueError("preferred_area requires document_kind=scheme")
+        if self.preferred_area is not None and self.document_kind == "advisory":
+            raise ValueError("preferred_area is not supported for advisory search")
         if self.document_code and not self.document_kind:
             raise ValueError("document_code requires document_kind")
         if self.network_id and (self.include_expired or self.valid_on or self.include_raw_hits):

@@ -515,9 +515,9 @@ async def run_search(payload: SearchRequest, user: RequireSearch):
         hits = [hit for hit in hits if (hit.get("scheme_code") or "").lower() in known_codes]
     if scheme_search:
         hits = rerank_scheme_hits(query, hits, scheme_search["query_intent"])
-        preferred_area = payload.get("preferred_area")
-        if preferred_area:
-            hits = boost_preferred_area(hits, AdministrativeArea.model_validate(preferred_area).lookup_key())
+    if payload.get("preferred_area") and not advisory_search_requested:
+        # Schemes and general documents: soft boost for passages covering the farmer's area.
+        hits = boost_preferred_area(hits, AdministrativeArea.model_validate(payload["preferred_area"]).lookup_key())
     if advisory_search_requested:
         season = advisory_query.preferred_season(advisory_context.get("season"))
         days_after_sowing = advisory_context.get("days_after_sowing")

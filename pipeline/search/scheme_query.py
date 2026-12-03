@@ -327,16 +327,20 @@ AREA_BOOST = 0.3
 def boost_preferred_area(hits: list[dict], area_key: str | None) -> list[dict]:
     """Soft boost for passages whose document covers the farmer's area.
 
-    Nothing is dropped, so national schemes still answer a state farmer. Without an
-    area, or when no passage carries area metadata, the order is unchanged."""
+    Works for scheme and general-document hits: it ranks on the scheme score when a
+    hit has one, else on the retrieval score. Nothing is dropped, so national
+    material still answers a state farmer. Without an area the order is unchanged."""
     if not area_key:
         return hits
     wanted = area_key.casefold()
-    boosted = []
+    ranked = []
     for hit in hits:
-        covered = wanted in {str(key).casefold() for key in hit.get("coverage_area_keys") or []}
-        boosted.append({**hit, "_scheme_score": hit["_scheme_score"] + AREA_BOOST, "area_match": True} if covered else hit)
-    return sorted(boosted, key=lambda hit: hit["_scheme_score"], reverse=True)
+        base = float(hit.get("_scheme_score", hit.get("_score")) or 0)
+        if wanted in {str(key).casefold() for key in hit.get("coverage_area_keys") or []}:
+            hit = {**hit, "area_match": True, **({"_scheme_score": base + AREA_BOOST} if "_scheme_score" in hit else {})}
+            base += AREA_BOOST
+        ranked.append((base, hit))
+    return [hit for _, hit in sorted(ranked, key=lambda pair: pair[0], reverse=True)]
 
 
 def _hit_key(hit: dict, index: int) -> str:
