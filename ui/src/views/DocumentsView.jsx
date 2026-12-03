@@ -140,11 +140,11 @@ export default function DocumentsView() {
         </Select>
         {instanceOptions.length > 0 ? (
           <Select value={selectedInstance} onValueChange={setInstanceFilter}>
-            <SelectTrigger aria-label="Instance" className="w-[180px]">
-              <SelectValue />
+            <SelectTrigger aria-label="Instance" className="w-[240px]">
+              <SelectValue placeholder="Instance" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL_PROVIDERS}>All accessible instances</SelectItem>
+              <SelectItem value={ALL_PROVIDERS}>All instances</SelectItem>
               {instanceOptions.map((code) => (
                 <SelectItem key={code} value={code}>
                   {formatInstanceLabel(code) ?? 'Default instance'}

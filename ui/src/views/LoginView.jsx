@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 
 import { AuthLoadingScreen, InlineSpinner } from '../components/AuthLoadingScreen'
@@ -41,6 +41,16 @@ function GoogleIcon({ className }) {
   )
 }
 
+const RESEND_SECONDS = 30
+
+function BackArrow({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className ?? 'size-4'} aria-hidden="true">
+      <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export default function LoginView() {
   const { isAuthenticated, isInitializing, bootstrapped, signInWithSession } = useAuth()
   const [email, setEmail] = useState('')
@@ -49,6 +59,14 @@ export default function LoginView() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showGoogle, setShowGoogle] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState(0)
+  const codeInputRef = useRef(null)
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return undefined
+    const timer = setTimeout(() => setSecondsLeft(s => s - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [secondsLeft])
 
   useEffect(() => {
     if (!AUTH_ENABLED || isAuthenticated) return
@@ -99,6 +117,7 @@ export default function LoginView() {
       const result = await requestEmailCode(email.trim())
       setChallenge(result.challenge)
       setCode('')
+      setSecondsLeft(RESEND_SECONDS)
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -157,11 +176,30 @@ export default function LoginView() {
           </header>
 
           <div className="flex flex-1 flex-col justify-center py-10">
+            {challenge ? (
+              <button
+                type="button"
+                onClick={changeEmail}
+                className="mb-8 -ml-1 inline-flex items-center gap-1.5 self-start text-sm font-medium text-canopy-form-muted transition-colors hover:text-canopy-form-text"
+              >
+                <BackArrow className="size-4" />
+                Back
+              </button>
+            ) : null}
+
             <h1 className="text-[2.125rem] font-semibold leading-[1.15] tracking-tight text-canopy-form-text">
               {challenge ? 'Check your email' : 'Sign in'}
             </h1>
             <p className="mt-3 text-[0.9375rem] leading-relaxed text-canopy-form-muted">
-              {challenge ? `Enter the six-digit code sent to ${email.trim()}.` : APP_DESCRIPTION}
+              {challenge ? (
+                <>
+                  We sent a 6-digit code to{' '}
+                  <span className="font-medium text-canopy-form-text">{email.trim().toLowerCase()}</span>. It
+                  expires in a few minutes.
+                </>
+              ) : (
+                APP_DESCRIPTION
+              )}
             </p>
 
             {error ? (
@@ -196,12 +234,15 @@ export default function LoginView() {
               </div>
             ) : null}
 
-            <form onSubmit={submit} className={`${showGoogle && !challenge ? 'mt-7' : 'mt-8'} space-y-3`}>
+            <form onSubmit={submit} className={`${challenge ? 'mt-10' : showGoogle ? 'mt-7' : 'mt-8'} space-y-3`}>
               {challenge ? (
                 <div key="code">
-                  <label htmlFor="sign-in-code" className="mb-2 block text-sm font-medium">One-time code</label>
+                  <label htmlFor="sign-in-code" className="sr-only">6-digit code</label>
                   <input
                     id="sign-in-code"
+                    ref={codeInputRef}
+                    placeholder="000000"
+                    maxLength={6}
                     value={code}
                     onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
                     inputMode="numeric"
@@ -209,7 +250,7 @@ export default function LoginView() {
                     pattern="[0-9]{6}"
                     required
                     autoFocus
-                    className="h-[3.25rem] w-full rounded-lg border border-canopy-form-muted/50 bg-white px-3 text-slate-900"
+                    className="h-16 w-full rounded-lg border border-canopy-form-border bg-canopy-form-card text-center font-mono text-[1.75rem] tracking-[0.45em] text-canopy-form-text outline-none transition-colors placeholder:text-canopy-form-muted/30 focus:border-canopy-form-accent focus:ring-2 focus:ring-canopy-form-accent/20 disabled:opacity-70"
                   />
                 </div>
               ) : (
@@ -231,16 +272,23 @@ export default function LoginView() {
               <Button
                 type="submit"
                 size="lg"
-                disabled={busy}
+                disabled={busy || (challenge && code.length !== 6)}
                 className="h-[3.25rem] w-full rounded-lg bg-canopy-form-accent text-[0.9375rem] font-medium text-canopy-form-accent-foreground shadow-sm transition-colors hover:bg-canopy-form-accent-hover"
               >
-                {challenge ? (busy ? 'Working…' : 'Sign in') : (busy ? 'Sending…' : 'Send code')}
+                {challenge ? (busy ? 'Verifying…' : 'Verify and sign in') : (busy ? 'Sending…' : 'Send code')}
               </Button>
               {challenge ? (
-                <div className="flex justify-between gap-4">
-                  <Button type="button" variant="link" disabled={busy} onClick={changeEmail}>Change email</Button>
-                  <Button type="button" variant="link" disabled={busy} onClick={() => void send()}>Resend code</Button>
-                </div>
+                <p className="pt-2 text-sm text-canopy-form-muted">
+                  Didn’t get it?{' '}
+                  <button
+                    type="button"
+                    disabled={secondsLeft > 0 || busy}
+                    onClick={() => void send()}
+                    className="font-medium text-canopy-form-accent underline-offset-4 hover:underline disabled:text-canopy-form-muted disabled:no-underline"
+                  >
+                    {secondsLeft > 0 ? `Resend in ${secondsLeft}s` : 'Resend code'}
+                  </button>
+                </p>
               ) : null}
             </form>
           </div>
