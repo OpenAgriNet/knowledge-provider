@@ -250,7 +250,7 @@ export default function LoginView() {
                     pattern="[0-9]{6}"
                     required
                     autoFocus
-                    className="h-16 w-full rounded-lg border border-canopy-form-border bg-canopy-form-card text-center font-mono text-[1.75rem] tracking-[0.45em] text-canopy-form-text outline-none transition-colors placeholder:text-canopy-form-muted/30 focus:border-canopy-form-accent focus:ring-2 focus:ring-canopy-form-accent/20 disabled:opacity-70"
+                    className="h-[3.25rem] w-full rounded-lg border border-canopy-form-border bg-canopy-form-card text-center text-lg tracking-[0.25em] text-canopy-form-text outline-none transition-colors placeholder:text-canopy-form-muted/30 focus:border-canopy-form-accent focus:ring-2 focus:ring-canopy-form-accent/20 disabled:opacity-70"
                   />
                 </div>
               ) : (
@@ -273,7 +273,7 @@ export default function LoginView() {
                 type="submit"
                 size="lg"
                 disabled={busy || (challenge && code.length !== 6)}
-                className="h-[3.25rem] w-full rounded-lg bg-canopy-form-accent text-[0.9375rem] font-medium text-canopy-form-accent-foreground shadow-sm transition-colors hover:bg-canopy-form-accent-hover"
+                className={`h-[3.25rem] w-full rounded-lg bg-canopy-form-accent text-[0.9375rem] font-medium text-canopy-form-accent-foreground shadow-sm transition-colors hover:bg-canopy-form-accent-hover ${challenge ? 'mt-3.5' : ''}`}
               >
                 {challenge ? (busy ? 'Verifying…' : 'Verify and sign in') : (busy ? 'Sending…' : 'Send code')}
               </Button>
