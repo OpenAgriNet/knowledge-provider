@@ -401,6 +401,12 @@ async def run_search(payload: SearchRequest, user: RequireSearch):
         metadata_filters = MetadataFilters.model_validate(payload.get("metadata_filters", {})).qdrant_values()
     except ValueError as exc:
         raise HTTPException(422, "Invalid agriculture applicability filters") from exc
+    requested_areas = {
+        area.casefold() for area in (
+            metadata_filters.get("area"),
+            AdministrativeArea.model_validate(payload["preferred_area"]).lookup_key() if payload.get("preferred_area") else None,
+        ) if area
+    }
     advisory_context = payload.get("advisory") or {}
     advisory_crop = advisory_query.normalize_crop(advisory_context.get("crop")) if advisory_search_requested else ""
     if advisory_crop:
@@ -435,7 +441,9 @@ async def run_search(payload: SearchRequest, user: RequireSearch):
             "supplemental_section": None, "supplemental_hits": 0,
             # An empty registry means the catalog could not be read; never
             # treat that as "the question names an unknown scheme".
-            "unindexed_scheme": bool(not document_code and scheme_registry
+            # A request scoped to an area ("schemes in Karnataka") is not a question about one named
+            # scheme, so topic words in it never mean "a scheme outside the index".
+            "unindexed_scheme": bool(not document_code and scheme_registry and not requested_areas
                                      and query_names_unindexed_scheme(query, scheme_registry)),
         }
 
@@ -512,7 +520,12 @@ async def run_search(payload: SearchRequest, user: RequireSearch):
     hits = _rerank_hits(query, hits, rerank_mode)
     if scheme_search and not document_code and scheme_registry:
         known_codes = {entry["scheme_code"] for entry in scheme_registry}
-        hits = [hit for hit in hits if (hit.get("scheme_code") or "").lower() in known_codes]
+        # A passage that covers the requested area stays even when its scheme is not in the live catalog.
+        hits = [
+            hit for hit in hits
+            if (hit.get("scheme_code") or "").lower() in known_codes
+            or requested_areas & {str(key).casefold() for key in hit.get("coverage_area_keys") or []}
+        ]
     if scheme_search:
         hits = rerank_scheme_hits(query, hits, scheme_search["query_intent"])
     if payload.get("preferred_area") and not advisory_search_requested:

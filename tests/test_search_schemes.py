@@ -201,3 +201,43 @@ def test_preferred_area_is_accepted_for_documents_but_not_advisories():
     SearchRequest.model_validate({"query": "q", "document_kind": "document", "preferred_area": area})
     with pytest.raises(ValidationError):
         SearchRequest.model_validate({"query": "q", "document_kind": "advisory", "preferred_area": area})
+
+
+def state_passage(doc_id, name, text, areas):
+    """A passage of a state scheme that is NOT in the live catalog but is tagged with its area."""
+    db.upsert_document(doc_id, doc_id, f"{doc_id}.txt", f"blob://{doc_id}.txt", instance="ka", kind="scheme", code=doc_id, name=name)
+    db.save_chunks(doc_id, [{"chunk_number": 1, "original_text": text}])
+    db.upsert_document_index_status(doc_id, INDEX, doc_id=doc_id, chunk_count_indexed=1, status="indexed")
+    return {"doc_id": doc_id, "workflow_id": doc_id, "instance": "ka", "type": "scheme", "name": name,
+            "document_identity": {"code": doc_id, "name": name, "aliases": []}, "chunk_num": 1, "is_reference": False,
+            "text": text, "coverage_area_keys": areas, "applicability_groups": [{"coverage_area_keys": areas}]}
+
+
+KARNATAKA = {"codeScheme": "lgd", "areaCode": "29"}
+
+
+@pytest.mark.integration
+@pytest.mark.api
+def test_area_request_lists_uncatalogued_state_schemes_that_a_plain_topic_query_would_block(scheme_store, test_client):
+    scheme_store.upsert(INDEX, [
+        state_passage("krishi-bhagya", "Krishi Bhagya", "farm pond subsidy for farmers", ["lgd:29"]),
+        state_passage("seed-subsidy", "Seed Distribution", "seed subsidy for farmers", ["lgd:29"]),
+        state_passage("goa-scheme", "Goa Scheme", "farm subsidy for farmers", ["lgd:30"]),
+    ])
+    # Without an area, topic words still mean "a scheme outside the index": nothing is searched.
+    plain = search(test_client, "state agriculture schemes")
+    assert plain["hits"] == [] and plain["scheme_search"]["status"] == "scheme_unavailable"
+    # With the area, the list holds exactly the tagged documents, one passage each.
+    listed = search(test_client, "state agriculture schemes", metadata_filters={"area": KARNATAKA}, max_chunks_per_doc=1)
+    assert listed["scheme_search"]["status"] == "success"
+    assert {hit["name"] for hit in listed["hits"]} == {"Krishi Bhagya", "Seed Distribution"}
+
+
+@pytest.mark.integration
+@pytest.mark.api
+def test_preferred_area_keeps_and_ranks_tagged_uncatalogued_schemes_without_admitting_others(scheme_store, test_client):
+    scheme_store.upsert(INDEX, [state_passage("krishi-bhagya", "Krishi Bhagya", "kisan loan subsidy farm pond", ["lgd:29"])])
+    body = search(test_client, "kisan loan subsidy", preferred_area=KARNATAKA, top_k=10)
+    names = [hit["name"] for hit in body["hits"]]
+    assert "Krishi Bhagya" in names           # covers the area, so it stays although it is not in the catalog
+    assert "Uncatalogued Scheme" not in names  # no area, not in the catalog: still dropped
