@@ -249,6 +249,11 @@ components:
           - type: 'null'
           default: null
           title: Group
+        preferred_area:
+          anyOf:
+          - $ref: '#/components/schemas/AdministrativeArea'
+          - type: 'null'
+          default: null
         provider_id:
           anyOf:
           - maxLength: 256

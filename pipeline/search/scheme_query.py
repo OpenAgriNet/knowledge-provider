@@ -321,6 +321,24 @@ def rerank_scheme_hits(query: str, hits: list[dict], intent: str | None) -> list
     return sorted(scored, key=lambda hit: hit["_scheme_score"], reverse=True)
 
 
+AREA_BOOST = 0.3
+
+
+def boost_preferred_area(hits: list[dict], area_key: str | None) -> list[dict]:
+    """Soft boost for passages whose document covers the farmer's area.
+
+    Nothing is dropped, so national schemes still answer a state farmer. Without an
+    area, or when no passage carries area metadata, the order is unchanged."""
+    if not area_key:
+        return hits
+    wanted = area_key.casefold()
+    boosted = []
+    for hit in hits:
+        covered = wanted in {str(key).casefold() for key in hit.get("coverage_area_keys") or []}
+        boosted.append({**hit, "_scheme_score": hit["_scheme_score"] + AREA_BOOST, "area_match": True} if covered else hit)
+    return sorted(boosted, key=lambda hit: hit["_scheme_score"], reverse=True)
+
+
 def _hit_key(hit: dict, index: int) -> str:
     return str(hit.get("chunk_id") or hit.get("_id") or "") or f"idx-{index}"
 

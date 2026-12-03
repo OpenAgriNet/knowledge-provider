@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from pipeline.metadata.extraction import MetadataFilters
-from pipeline.metadata.knowledge_metadata import KnowledgeFilters
+from pipeline.metadata.knowledge_metadata import AdministrativeArea, KnowledgeFilters
 from pipeline.search.ranking import RerankMode
 
 Identifier = Annotated[str, Field(min_length=1, max_length=256)]
@@ -36,6 +36,7 @@ class SearchRequest(BaseModel):
     document_code: Identifier | None = None
     document_workflow_id: Identifier | None = None
     group: Identifier | None = None
+    preferred_area: AdministrativeArea | None = None
     provider_id: Identifier | None = None
     language: str | None = None
     strict_language: bool = False
@@ -78,6 +79,8 @@ class SearchRequest(BaseModel):
     def identity_scope(self):
         if self.advisory is not None and self.document_kind != "advisory":
             raise ValueError("advisory context requires document_kind=advisory")
+        if self.preferred_area is not None and self.document_kind != "scheme":
+            raise ValueError("preferred_area requires document_kind=scheme")
         if self.document_code and not self.document_kind:
             raise ValueError("document_code requires document_kind")
         if self.network_id and (self.include_expired or self.valid_on or self.include_raw_hits):

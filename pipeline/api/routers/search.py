@@ -25,7 +25,7 @@ from pipeline.documents import document_validity
 from pipeline.metadata.crop_metadata import parse_crop_subject_ids
 from pipeline.metadata.extraction import MetadataFilters
 from pipeline.metadata.keys import normalized_key
-from pipeline.metadata.knowledge_metadata import KnowledgeFilters
+from pipeline.metadata.knowledge_metadata import AdministrativeArea, KnowledgeFilters
 from pipeline.metadata.localization import localize_search_hit, normalize_language_tag
 from pipeline.network.release_policy import managed_release_collections, managed_release_targets
 from pipeline.search import advisory_query
@@ -39,6 +39,7 @@ from pipeline.search.models import SearchRequest
 from pipeline.search.query_expansion import expand_query
 from pipeline.search.scheme_query import (
     QUERY_EXPANSIONS,
+    boost_preferred_area,
     classify_query_intent,
     classify_section_focus,
     expand_query_for_search,
@@ -514,6 +515,9 @@ async def run_search(payload: SearchRequest, user: RequireSearch):
         hits = [hit for hit in hits if (hit.get("scheme_code") or "").lower() in known_codes]
     if scheme_search:
         hits = rerank_scheme_hits(query, hits, scheme_search["query_intent"])
+        preferred_area = payload.get("preferred_area")
+        if preferred_area:
+            hits = boost_preferred_area(hits, AdministrativeArea.model_validate(preferred_area).lookup_key())
     if advisory_search_requested:
         season = advisory_query.preferred_season(advisory_context.get("season"))
         days_after_sowing = advisory_context.get("days_after_sowing")

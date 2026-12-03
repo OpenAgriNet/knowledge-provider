@@ -162,3 +162,20 @@ def test_section_balancing_sees_candidates_beyond_top_k(scheme_store, test_clien
     body = search(test_client, "who is eligible for PM Kisan", top_k=2)
     assert body["effective_config"]["max_chunks_per_doc"] is None
     assert sorted(hit["section_type"] for hit in body["hits"]) == ["eligibility", "exclusion"]
+
+
+def test_preferred_area_boosts_matching_hits_without_dropping_others():
+    from pipeline.search.scheme_query import boost_preferred_area
+
+    national = {"chunk_id": "n", "_scheme_score": 1.0, "coverage_area_keys": []}
+    karnataka = {"chunk_id": "k", "_scheme_score": 0.8, "coverage_area_keys": ["lgd:29"]}
+    ranked = boost_preferred_area([national, karnataka], "LGD:29")
+    assert [hit["chunk_id"] for hit in ranked] == ["k", "n"]
+    assert ranked[0]["area_match"] is True and "area_match" not in ranked[1]
+
+
+def test_no_preferred_area_keeps_order_unchanged():
+    from pipeline.search.scheme_query import boost_preferred_area
+
+    hits = [{"chunk_id": "a", "_scheme_score": 1.0}, {"chunk_id": "b", "_scheme_score": 0.5}]
+    assert boost_preferred_area(hits, None) == hits
